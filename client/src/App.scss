@@ -84,3 +84,23 @@ input {
   display: flex;
   flex-direction: column;
 }
+
+.address,
+details code {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.payload-details {
+  margin-top: 16px;
+  padding: 12px;
+  background: #f4f6f8;
+  border-radius: 0.375rem;
+  font-size: 0.75rem;
+}
+
+.payload-details summary {
+  color: #277e7c;
+  cursor: pointer;
+  font-weight: 600;
+}

@@ -1,32 +1,32 @@
 import server from "./server";
-import * as secp from 'ethereum-cryptography/secp256k1';
-import { hexToBytes, toHex } from "ethereum-cryptography/utils";
+import { useEffect, useState } from "react";
 
-function Wallet({ address, setAddress, balance, setBalance}) {
-  async function onChange(evt) {
-    const address = evt.target.value;
-    setAddress(address);
-    if (address) {
-      const {
-        data: { balance },
-      } = await server.get(`balance/${address}`);
-      setBalance(balance);
-    } else {
-      setBalance(0);
+function Wallet({ address, balance, setBalance }) {
+  const [nonce, setNonce] = useState(0);
+
+  useEffect(() => {
+    async function loadWallet() {
+      try {
+        const { data } = await server.get(`balance/${address}`);
+        setBalance(data.balance);
+        setNonce(data.nonce);
+      } catch {
+        setBalance(0);
+        setNonce(0);
+      }
     }
-  }
+
+    loadWallet();
+    window.addEventListener("wallet:changed", loadWallet);
+    return () => window.removeEventListener("wallet:changed", loadWallet);
+  }, [address, setBalance]);
 
   return (
     <div className="container wallet">
       <h1>Your Wallet</h1>
-
-      <label>
-        Address
-        <input placeholder="Type an address" value={address} onChange={onChange}></input>
-        <p>Address: {address.slice(0, 10)} ...</p>
-      </label>
-
+      <p className="address">Address: {address}</p>
       <div className="balance">Balance: {balance}</div>
+      <div className="balance">Nonce: {nonce}</div>
     </div>
   );
 }

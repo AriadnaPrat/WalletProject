@@ -2,22 +2,13 @@ import { useState } from "react";
 import server from "./server";
 import * as secp from 'ethereum-cryptography/secp256k1';
 import { keccak256 } from "ethereum-cryptography/keccak";
-import { hexToBytes, toHex, utf8ToBytes } from "ethereum-cryptography/utils";
+import { toHex, utf8ToBytes } from "ethereum-cryptography/utils";
 
-function Transfer({ address, setBalance }) {
+function Transfer({ address, privateKey, setBalance }) {
   const [sendAmount, setSendAmount] = useState("");
   const [recipient, setRecipient] = useState("");
-  const [privateKey] = useState(() => {
-
-  const savedKey = localStorage.getItem("userPrivateKey");
-    if (savedKey) {
-      return hexToBytes(savedKey);
-    } else {
-      const newKey = secp.utils.randomPrivateKey();
-      localStorage.setItem("userPrivateKey", toHex(newKey));
-      return newKey;
-    }
-  });
+  const [status, setStatus] = useState("");
+  const [payload, setPayload] = useState("");
 
   const setValue = (setter) => (evt) => setter(evt.target.value);
 
@@ -25,37 +16,46 @@ function Transfer({ address, setBalance }) {
     evt.preventDefault();
 
     try {
+      setStatus("");
+      const amount = Number(sendAmount);
+      if (!Number.isInteger(amount) || amount <= 0) {
+        throw new Error("Amount must be a positive integer.");
+      }
+      if (!/^0x[0-9a-fA-F]{40}$/.test(recipient)) {
+        throw new Error("Recipient must be a valid 20-byte address.");
+      }
 
-      const mensaje = {
+      const nonceResponse = await server.get(`nonce/${address}`);
+      const nonce = nonceResponse.data.nonce;
+      const chainId = nonceResponse.data.chainId;
+      const transaction = {
+        chainId,
         sender: address,
-        recipient: recipient,
-        amount: parseInt(sendAmount),
+        recipient: recipient.toLowerCase(),
+        amount,
+        nonce,
       };
-
-      // Sign the message
-      const msgHash = keccak256(utf8ToBytes(JSON.stringify(mensaje)));
+      const payload = JSON.stringify(transaction);
+      const msgHash = keccak256(utf8ToBytes(payload));
       const [signature, recovery] = await secp.sign(msgHash, privateKey, {
         recovered: true,
         der: false
       });
 
-      console.log("signature: ", recovery);
-
       const response = await server.post(`send`, {
-        sender: address,
-        recipient,
-        amount: parseInt(sendAmount),
-        
+        ...transaction,
         signature: {
-          signature: toHex(signature), 
-          recovery: recovery                  
+          signature: toHex(signature),
+          recovery
         }
       });
 
       setBalance(response.data.balance);
-    } catch (ex) {
-      alert(ex.message);
-      alert(ex.response.data.message);
+      window.dispatchEvent(new Event("wallet:changed"));
+      setPayload(payload);
+      setStatus("Transaction signed and accepted.");
+    } catch (error) {
+      setStatus(error.response?.data?.message || error.message || "Transfer failed.");
     }
   }
 
@@ -75,13 +75,20 @@ function Transfer({ address, setBalance }) {
       <label>
         Recipient
         <input
-          placeholder="Type an address, for example: 0x2"
+          placeholder="0x + 40 hexadecimal characters"
           value={recipient}
           onChange={setValue(setRecipient)}
         ></input>
       </label>
 
       <input type="submit" className="button" value="Transfer" />
+      {status && <p role="status">{status}</p>}
+      {payload && (
+        <details className="payload-details">
+          <summary>Ver payload firmado</summary>
+          <code>{payload}</code>
+        </details>
+      )}
     </form>
   );
 }
